@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Matzah Smuggler</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #1a1a2e;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'VT323', monospace;
+    overflow: hidden;
+  }
+
+  #game-wrapper {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  #hud {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    padding: 8px 16px;
+    background: #0f0f23;
+    border: 2px solid #c4a35a;
+    border-radius: 4px;
+    width: 720px;
+  }
+
+  .hud-item {
+    color: #c4a35a;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .hud-label { color: #8a7a5a; }
+
+  #crinkle-bar-bg {
+    width: 120px;
+    height: 14px;
+    background: #2a2a3e;
+    border: 1px solid #555;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  #crinkle-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #4a4, #cc4, #c44);
+    transition: width 0.15s;
+  }
+
+  canvas {
+    border: 2px solid #c4a35a;
+    border-radius: 4px;
+    display: block;
+    image-rendering: pixelated;
+    cursor: none;
+  }
+
+  #overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: rgba(10, 10, 30, 0.85);
+    z-index: 10;
+  }
+
+  #overlay.hidden { display: none; }
+
+  .screen {
+    text-align: center;
+    color: #c4a35a;
+    max-width: 500px;
+    padding: 30px;
+  }
+
+  .screen h1 {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 22px;
+    margin-bottom: 16px;
+    line-height: 1.5;
+    text-shadow: 2px 2px 0 #3a2a0a;
+  }
+
+  .screen p {
+    font-size: 20px;
+    line-height: 1.6;
+    color: #a99a6a;
+    margin-bottom: 12px;
+  }
+
+  .screen .keys {
+    font-size: 16px;
+    color: #7a6a4a;
+    margin-bottom: 20px;
+  }
+
+  .btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 14px;
+    padding: 12px 28px;
+    background: #c4a35a;
+    color: #1a1a2e;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    margin-top: 10px;
+    transition: background 0.2s;
+  }
+
+  .btn:hover { background: #e0c878; }
+
+  #dialogue-box {
+    position: absolute;
+    bottom: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #0f0f23;
+    border: 2px solid #c44;
+    border-radius: 6px;
+    padding: 14px 20px;
+    color: #e8d8b8;
+    font-size: 19px;
+    max-width: 600px;
+    width: 90%;
+    z-index: 5;
+    line-height: 1.5;
+    text-align: left;
+  }
+
+  #dialogue-box.hidden { display: none; }
+
+  #dialogue-box .speaker {
+    color: #c44;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 10px;
+    margin-bottom: 6px;
+  }
+
+  #dialogue-box .tap-hint {
+    color: #665;
+    font-size: 14px;
+    margin-top: 8px;
+    text-align: right;
+  }
+
+  #mobile-controls {
+    display: none;
+    gap: 4px;
+    margin-top: 8px;
+  }
+
+  .dpad {
+    display: grid;
+    grid-template-columns: 50px 50px 50px;
+    grid-template-rows: 50px 50px 50px;
+    gap: 3px;
+  }
+
+  .dpad button {
+    background: #2a2a3e;
+    border: 2px solid #c4a35a;
+    color: #c4a35a;
+    font-size: 22px;
+    border-radius: 4px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+  }
+
+  .dpad button:active { background: #4a4a5e; }
+
+  @media (max-width: 740px) {
+    canvas { width: 100vw; height: auto; }
+    #hud { width: 100vw; font-size: 14px; gap: 12px; padding: 6px 10px; }
+    #mobile-controls { display: grid; }
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <div id="hud">
+    <div class="hud-item"><span class="hud-label">MATZAH:</span> <span id="hud-stashed">0</span>/<span id="hud-goal">3</span></div>
+    <div class="hud-item"><span class="hud-label">LEVEL:</span> <span id="hud-level">1</span></div>
+    <div class="hud-item"><span class="hud-label">CRINKLE:</span>
+      <div id="crinkle-bar-bg"><div id="crinkle-bar"></div></div>
+    </div>
+    <div class="hud-item"><span class="hud-label">PATIENCE:</span> <span id="hud-patience">3</span> ❤️</div>
+  </div>
+
+  <canvas id="game" width="720" height="520"></canvas>
+
+  <div id="dialogue-box" class="hidden">
+    <div class="speaker"></div>
+    <div class="text"></div>
+    <div class="tap-hint">[SPACE / TAP to dismiss]</div>
+  </div>
+
+  <div id="overlay">
+    <div class="screen" id="screen-start">
+      <h1>🫓 MATZAH SMUGGLER 🫓</h1>
+      <p>It's Easter at Reed College. You're keeping Pesach.<br>Smuggle your matzah to the table without getting caught.</p>
+      <p class="keys">WASD / Arrow Keys to move<br>SHIFT to sprint (but it crinkles!)<br>Avoid the NPCs' vision cones.</p>
+      <button class="btn" onclick="startGame()">START GAME</button>
+    </div>
+  </div>
+
+  <div id="mobile-controls">
+    <div class="dpad">
+      <div></div>
+      <button id="btn-up">▲</button>
+      <div></div>
+      <button id="btn-left">◄</button>
+      <div></div>
+      <button id="btn-right">►</button>
+      <div></div>
+      <button id="btn-down">▼</button>
+      <div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+// ---- GAME STATE ----
+let state = 'menu'; // menu, playing, dialogue, levelcomplete, gameover, win
+let level = 1;
+let stashed = 0;
+let goal = 3;
+let patience = 3;
+let crinkle = 0;
+let player, npcs, stashZone, matzahPickups, walls, decorations;
+let keys = {};
+let dialogueQueue = [];
+let dialogueTimer = 0;
+let caught = false;
+let flashTimer = 0;
+let particles = [];
+let levelTransitionTimer = 0;
+
+// ---- DIALOGUE LINES ----
+const CAUGHT_DIALOGUES = [
+  { speaker: "Sage (they/xe)", text: "Oh wow, is that matzah? You know, I've been thinking a lot about how unleavened bread is basically a metaphor for rejecting the rise of late capitalism..." },
+  { speaker: "Juniper (she/they)", text: "Wait—is that artisanal? My partner makes this incredible sourdough. It's a 200-year-old starter from a commune in Vermont. You HAVE to try it." },
+  { speaker: "River (he/they)", text: "Okay no judgment but like... have you considered that gluten-free is actually a form of dietary colonialism? I wrote my thesis on this." },
+  { speaker: "Ash (fae/faer)", text: "Oh my god is that MATZAH? That's so beautiful. Can I hold it? I've been doing a lot of ancestral grief work lately and I feel like this is speaking to me." },
+  { speaker: "Bodhi (they/them)", text: "Bro... bro. Is that a giant cracker? That's sick. Wait—does it have gluten? My chakra advisor said I should avoid gluten during Mercury retrograde." },
+  { speaker: "Clover (she/her)", text: "Okay I don't want to be weird but I can literally HEAR your food. Is that wrapper compostable? We're trying to be zero-waste at this potluck." },
+  { speaker: "Thorne (ze/zir)", text: "Hey, I noticed you're not eating the Easter bread. That's valid. But also have you tried this? It's a hemp-flour challah-croissant hybrid. I invented it." },
+  { speaker: "Wren (they/she)", text: "Is that... a large cracker? Oh wait—is this a Passover thing? That's so cool. I'm actually 3% Ashkenazi according to 23andMe. We're basically cousins." },
+  { speaker: "Sky (it/its)", text: "I sense gluten-free energy from you. Have you tried this raw cashew bread? It's not bread. It's a bread experience. My therapist recommended it." },
+  { speaker: "Hazel (they/them)", text: "No offense but the crinkling of that wrapper is really disrupting the vibe. We set an intention for this potluck to be a sonically safe space." },
+  { speaker: "Felix (he/him)", text: "Dude. Dude. Is that matzah? I ate so much matzah at my friend's seder last year that I didn't poop for a week. Best week of my life honestly." },
+  { speaker: "Indigo (she/they)", text: "Wait, you brought your own food? That's actually a really powerful act of resistance against the hegemony of communal dining norms." },
+];
+
+const NPC_NAMES = ["Sage", "Juniper", "River", "Ash", "Bodhi", "Clover", "Thorne", "Wren", "Sky", "Hazel", "Felix", "Indigo"];
+
+const NPC_COLORS = ['#e07050', '#50b0e0', '#e0c050', '#80d080', '#d080d0', '#e08080', '#70c0b0', '#b0a0e0'];
+
+// ---- LEVEL GENERATION ----
+function generateLevel(lvl) {
+  stashed = 0;
+  goal = 2 + lvl;
+  crinkle = 0;
+  caught = false;
+
+  player = { x: 60, y: H / 2, r: 12, speed: 2.2, sprinting: false, hasMatzah: false, dir: 0 };
+
+  // Stash zone (table) on the right side
+  stashZone = { x: W - 90, y: H / 2 - 30, w: 60, h: 60 };
+
+  // Walls / furniture
+  walls = [];
+  decorations = [];
+
+  // Tables and furniture as obstacles
+  const templates = [
+    // level 1: simple
+    [
+      { x: 200, y: 100, w: 80, h: 30 },
+      { x: 350, y: 250, w: 30, h: 100 },
+      { x: 200, y: 380, w: 80, h: 30 },
+      { x: 500, y: 150, w: 30, h: 80 },
+      { x: 480, y: 360, w: 80, h: 30 },
+    ],
+    // level 2: more obstacles
+    [
+      { x: 150, y: 80, w: 100, h: 25 },
+      { x: 150, y: 400, w: 100, h: 25 },
+      { x: 300, y: 180, w: 25, h: 120 },
+      { x: 400, y: 280, w: 100, h: 25 },
+      { x: 500, y: 100, w: 25, h: 100 },
+      { x: 520, y: 380, w: 80, h: 25 },
+      { x: 340, y: 420, w: 25, h: 80 },
+    ],
+    // level 3+: dense
+    [
+      { x: 130, y: 60, w: 90, h: 25 },
+      { x: 130, y: 420, w: 90, h: 25 },
+      { x: 260, y: 150, w: 25, h: 100 },
+      { x: 260, y: 320, w: 25, h: 100 },
+      { x: 380, y: 80, w: 25, h: 130 },
+      { x: 380, y: 340, w: 25, h: 130 },
+      { x: 480, y: 200, w: 100, h: 25 },
+      { x: 480, y: 340, w: 100, h: 25 },
+      { x: 550, y: 100, w: 25, h: 80 },
+    ]
+  ];
+
+  walls = templates[Math.min(lvl - 1, templates.length - 1)].map(w => ({ ...w }));
+
+  // Boundary walls
+  walls.push({ x: 0, y: 0, w: W, h: 20 });       // top
+  walls.push({ x: 0, y: H - 20, w: W, h: 20 });   // bottom
+  walls.push({ x: 0, y: 0, w: 20, h: H });         // left
+  walls.push({ x: W - 20, y: 0, w: 20, h: H });    // right
+
+  // Place matzah pickups on the left half
+  matzahPickups = [];
+  for (let i = 0; i < goal; i++) {
+    let tries = 0, mx, my;
+    do {
+      mx = 60 + Math.random() * 240;
+      my = 50 + Math.random() * (H - 100);
+      tries++;
+    } while (tries < 100 && walls.some(w => rectsOverlap(mx - 10, my - 10, 20, 20, w.x, w.y, w.w, w.h)));
+    matzahPickups.push({ x: mx, y: my, collected: false });
+  }
+
+  // NPCs
+  npcs = [];
+  const npcCount = 1 + lvl;
+  for (let i = 0; i < npcCount; i++) {
+    let tries = 0, nx, ny;
+    do {
+      nx = 200 + Math.random() * (W - 350);
+      ny = 60 + Math.random() * (H - 120);
+      tries++;
+    } while (tries < 100 && walls.some(w => rectsOverlap(nx - 12, ny - 12, 24, 24, w.x, w.y, w.w, w.h)));
+
+    const patrolRadius = 40 + Math.random() * 60;
+    npcs.push({
+      x: nx, y: ny,
+      originX: nx, originY: ny,
+      r: 12,
+      speed: 0.6 + lvl * 0.15 + Math.random() * 0.3,
+      dir: Math.random() * Math.PI * 2,
+      fov: Math.PI * 0.45 + lvl * 0.05,
+      viewDist: 80 + lvl * 12,
+      patrolRadius,
+      patrolAngle: Math.random() * Math.PI * 2,
+      color: NPC_COLORS[i % NPC_COLORS.length],
+      name: NPC_NAMES[i % NPC_NAMES.length],
+      alert: 0,
+      turnTimer: 60 + Math.random() * 120,
+    });
+  }
+
+  // Decorations (floor stuff)
+  decorations = [];
+  const decoEmojis = ['🌿', '🕯️', '🍷', '🌸', '☮️', '🪴'];
+  for (let i = 0; i < 8; i++) {
+    decorations.push({
+      x: 40 + Math.random() * (W - 80),
+      y: 40 + Math.random() * (H - 80),
+      emoji: decoEmojis[Math.floor(Math.random() * decoEmojis.length)]
+    });
+  }
+}
+
+function rectsOverlap(x1, y1, w1, h1, x2, y2, w2, h2) {
+  return x1 < x2 + w2 && x1 + w1 > x2 && y1 < y2 + h2 && y1 + h1 > y2;
+}
+
+// ---- INPUT ----
+document.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === ' ') {
+    e.preventDefault();
+    if (state === 'dialogue') dismissDialogue();
+  }
+});
+document.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+// Touch/click dismiss dialogue
+canvas.addEventListener('click', () => { if (state === 'dialogue') dismissDialogue(); });
+document.getElementById('dialogue-box').addEventListener('click', () => { if (state === 'dialogue') dismissDialogue(); });
+
+// Mobile controls
+['up','down','left','right'].forEach(dir => {
+  const btn = document.getElementById('btn-' + dir);
+  if (!btn) return;
+  const kmap = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' };
+  btn.addEventListener('touchstart', e => { e.preventDefault(); keys[kmap[dir]] = true; });
+  btn.addEventListener('touchend', e => { e.preventDefault(); keys[kmap[dir]] = false; });
+});
+
+// ---- GAME LOGIC ----
+function startGame() {
+  level = 1;
+  patience = 3;
+  generateLevel(level);
+  state = 'playing';
+  document.getElementById('overlay').classList.add('hidden');
+  updateHUD();
+  requestAnimationFrame(gameLoop);
+}
+
+function updateHUD() {
+  document.getElementById('hud-stashed').textContent = stashed;
+  document.getElementById('hud-goal').textContent = goal;
+  document.getElementById('hud-level').textContent = level;
+  document.getElementById('hud-patience').textContent = patience;
+  document.getElementById('crinkle-bar').style.width = Math.min(100, crinkle) + '%';
+}
+
+function showDialogue(text, speaker) {
+  state = 'dialogue';
+  const box = document.getElementById('dialogue-box');
+  box.classList.remove('hidden');
+  box.querySelector('.speaker').textContent = speaker;
+  box.querySelector('.text').textContent = text;
+}
+
+function dismissDialogue() {
+  document.getElementById('dialogue-box').classList.add('hidden');
+  state = 'playing';
+  // Push player back from the NPC
+  player.x = Math.max(30, player.x - 40 * Math.cos(player.dir));
+  player.y = Math.max(30, player.y - 40 * Math.sin(player.dir));
+}
+
+function playerMovement() {
+  let dx = 0, dy = 0;
+  if (keys['w'] || keys['arrowup']) dy = -1;
+  if (keys['s'] || keys['arrowdown']) dy = 1;
+  if (keys['a'] || keys['arrowleft']) dx = -1;
+  if (keys['d'] || keys['arrowright']) dx = 1;
+
+  const sprinting = keys['shift'];
+  const spd = sprinting ? player.speed * 1.8 : player.speed;
+
+  if (dx || dy) {
+    const len = Math.sqrt(dx * dx + dy * dy);
+    dx /= len; dy /= len;
+    const nx = player.x + dx * spd;
+    const ny = player.y + dy * spd;
+
+    // Wall collision
+    let blocked = false;
+    for (const w of walls) {
+      if (rectsOverlap(nx - player.r, ny - player.r, player.r * 2, player.r * 2, w.x, w.y, w.w, w.h)) {
+        blocked = true;
+        break;
+      }
+    }
+    if (!blocked) {
+      player.x = nx;
+      player.y = ny;
+    }
+
+    player.dir = Math.atan2(dy, dx);
+
+    // Crinkle
+    if (player.hasMatzah) {
+      crinkle += sprinting ? 3.5 : 1.0;
+    } else {
+      crinkle = Math.max(0, crinkle - 1.5);
+    }
+  } else {
+    crinkle = Math.max(0, crinkle - 2);
+  }
+  crinkle = Math.min(100, crinkle);
+}
+
+function npcLogic() {
+  for (const npc of npcs) {
+    // Patrol movement
+    npc.patrolAngle += 0.008 * npc.speed;
+    const targetX = npc.originX + Math.cos(npc.patrolAngle) * npc.patrolRadius;
+    const targetY = npc.originY + Math.sin(npc.patrolAngle * 0.7) * npc.patrolRadius * 0.6;
+
+    let dx = targetX - npc.x;
+    let dy = targetY - npc.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist > 1) {
+      dx /= dist; dy /= dist;
+      const nx = npc.x + dx * npc.speed;
+      const ny = npc.y + dy * npc.speed;
+      let blocked = false;
+      for (const w of walls) {
+        if (rectsOverlap(nx - npc.r, ny - npc.r, npc.r * 2, npc.r * 2, w.x, w.y, w.w, w.h)) {
+          blocked = true; break;
+        }
+      }
+      if (!blocked) { npc.x = nx; npc.y = ny; }
+      npc.dir = Math.atan2(dy, dx);
+    }
+
+    // Detection - check if player in vision cone
+    const toPlayerX = player.x - npc.x;
+    const toPlayerY = player.y - npc.y;
+    const distToPlayer = Math.sqrt(toPlayerX * toPlayerX + toPlayerY * toPlayerY);
+    const angleToPlayer = Math.atan2(toPlayerY, toPlayerX);
+    let angleDiff = angleToPlayer - npc.dir;
+    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+    // Crinkle expands detection
+    const crinkleBonus = crinkle * 0.6;
+    const effectiveDist = npc.viewDist + crinkleBonus;
+    const effectiveFov = npc.fov + (crinkle > 50 ? 0.2 : 0);
+
+    if (distToPlayer < effectiveDist && Math.abs(angleDiff) < effectiveFov) {
+      // Check line of sight (walls block)
+      let los = true;
+      for (const w of walls) {
+        if (lineIntersectsRect(npc.x, npc.y, player.x, player.y, w.x, w.y, w.w, w.h)) {
+          // Skip boundary walls for LOS
+          if (w.y === 0 && w.h === 20 || w.y === H - 20 || w.x === 0 && w.w === 20 || w.x === W - 20) continue;
+          los = false; break;
+        }
+      }
+
+      if (los) {
+        npc.alert = Math.min(100, npc.alert + 3);
+        if (npc.alert >= 100) {
+          caughtByNPC(npc);
+        }
+      } else {
+        npc.alert = Math.max(0, npc.alert - 1);
+      }
+    } else {
+      npc.alert = Math.max(0, npc.alert - 1);
+    }
+  }
+}
+
+function lineIntersectsRect(x1, y1, x2, y2, rx, ry, rw, rh) {
+  // Simple check using 4 edges
+  return lineIntersectsLine(x1,y1,x2,y2,rx,ry,rx+rw,ry) ||
+         lineIntersectsLine(x1,y1,x2,y2,rx+rw,ry,rx+rw,ry+rh) ||
+         lineIntersectsLine(x1,y1,x2,y2,rx,ry+rh,rx+rw,ry+rh) ||
+         lineIntersectsLine(x1,y1,x2,y2,rx,ry,rx,ry+rh);
+}
+
+function lineIntersectsLine(x1,y1,x2,y2,x3,y3,x4,y4) {
+  const d = (x2-x1)*(y4-y3)-(y2-y1)*(x4-x3);
+  if (Math.abs(d) < 0.001) return false;
+  const t = ((x3-x1)*(y4-y3)-(y3-y1)*(x4-x3)) / d;
+  const u = ((x3-x1)*(y2-y1)-(y3-y1)*(x2-x1)) / d;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+}
+
+function caughtByNPC(npc) {
+  if (state !== 'playing') return;
+  const d = CAUGHT_DIALOGUES[Math.floor(Math.random() * CAUGHT_DIALOGUES.length)];
+  patience--;
+  if (player.hasMatzah) {
+    player.hasMatzah = false;
+    // Drop the matzah nearby
+    matzahPickups.push({ x: player.x + 20, y: player.y, collected: false });
+  }
+  flashTimer = 30;
+  npc.alert = 0;
+  updateHUD();
+  if (patience <= 0) {
+    gameOver();
+  } else {
+    showDialogue(d.text, d.speaker);
+  }
+}
+
+function checkPickups() {
+  if (player.hasMatzah) return;
+  for (const m of matzahPickups) {
+    if (m.collected) continue;
+    const dx = player.x - m.x, dy = player.y - m.y;
+    if (Math.sqrt(dx * dx + dy * dy) < 20) {
+      m.collected = true;
+      player.hasMatzah = true;
+      // particles
+      for (let i = 0; i < 8; i++) {
+        particles.push({ x: m.x, y: m.y, vx: (Math.random()-0.5)*3, vy: (Math.random()-0.5)*3, life: 30, color: '#c4a35a' });
+      }
+      break;
+    }
+  }
+}
+
+function checkStash() {
+  if (!player.hasMatzah) return;
+  if (player.x > stashZone.x && player.x < stashZone.x + stashZone.w &&
+      player.y > stashZone.y && player.y < stashZone.y + stashZone.h) {
+    player.hasMatzah = false;
+    stashed++;
+    crinkle = 0;
+    // particles
+    for (let i = 0; i < 12; i++) {
+      particles.push({ x: stashZone.x + stashZone.w/2, y: stashZone.y + stashZone.h/2,
+        vx: (Math.random()-0.5)*4, vy: (Math.random()-0.5)*4, life: 40, color: '#4a4' });
+    }
+    updateHUD();
+    if (stashed >= goal) {
+      levelComplete();
+    }
+  }
+}
+
+function levelComplete() {
+  if (level >= 4) {
+    winGame();
+  } else {
+    level++;
+    levelTransitionTimer = 90;
+    state = 'levelcomplete';
+  }
+}
+
+function gameOver() {
+  state = 'gameover';
+  const overlay = document.getElementById('overlay');
+  overlay.classList.remove('hidden');
+  overlay.innerHTML = `<div class="screen">
+    <h1>😩 BUSTED</h1>
+    <p>Your patience ran out. The Reed students have fully absorbed you into a drum circle.</p>
+    <p>You reached Level ${level} and stashed ${stashed} matzah.</p>
+    <button class="btn" onclick="startGame()">TRY AGAIN</button>
+  </div>`;
+}
+
+function winGame() {
+  state = 'win';
+  const overlay = document.getElementById('overlay');
+  overlay.classList.remove('hidden');
+  overlay.innerHTML = `<div class="screen">
+    <h1>🫓✨ DAYENU! ✨🫓</h1>
+    <p>You smuggled all your matzah to the table across ${level} rounds of Reed College chaos.</p>
+    <p>Chag Pesach Sameach! You survived the potluck.</p>
+    <button class="btn" onclick="startGame()">PLAY AGAIN</button>
+  </div>`;
+}
+
+// ---- RENDERING ----
+function draw() {
+  // Background
+  ctx.fillStyle = '#2a2a1a';
+  ctx.fillRect(0, 0, W, H);
+
+  // Floor tiles
+  ctx.strokeStyle = '#33331f';
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x < W; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y < H; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // Decorations
+  ctx.font = '16px serif';
+  ctx.textAlign = 'center';
+  for (const d of decorations) {
+    ctx.fillText(d.emoji, d.x, d.y);
+  }
+
+  // Walls / furniture
+  for (const w of walls) {
+    // Boundary walls
+    if ((w.y === 0 && w.h === 20) || (w.y === H - 20) || (w.x === 0 && w.w === 20) || (w.x === W - 20)) {
+      ctx.fillStyle = '#4a3a2a';
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+    } else {
+      // Furniture
+      ctx.fillStyle = '#5a4a3a';
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = '#6a5a4a';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+    }
+  }
+
+  // Stash zone (table)
+  const pulse = Math.sin(Date.now() / 400) * 0.15 + 0.85;
+  ctx.fillStyle = `rgba(70, 140, 70, ${0.15 * pulse})`;
+  ctx.fillRect(stashZone.x - 4, stashZone.y - 4, stashZone.w + 8, stashZone.h + 8);
+  ctx.fillStyle = '#5a4a3a';
+  ctx.fillRect(stashZone.x, stashZone.y, stashZone.w, stashZone.h);
+  ctx.strokeStyle = '#6a6';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 4]);
+  ctx.strokeRect(stashZone.x, stashZone.y, stashZone.w, stashZone.h);
+  ctx.setLineDash([]);
+  ctx.font = '11px "Press Start 2P", monospace';
+  ctx.fillStyle = '#6a6';
+  ctx.textAlign = 'center';
+  ctx.fillText('STASH', stashZone.x + stashZone.w / 2, stashZone.y - 8);
+
+  // Matzah pickups
+  for (const m of matzahPickups) {
+    if (m.collected) continue;
+    const bob = Math.sin(Date.now() / 300 + m.x) * 3;
+    ctx.font = '20px serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🫓', m.x, m.y + bob);
+    // glow
+    ctx.beginPath();
+    ctx.arc(m.x, m.y - 4, 14, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(196, 163, 90, 0.15)';
+    ctx.fill();
+  }
+
+  // NPC vision cones
+  for (const npc of npcs) {
+    const crinkleBonus = crinkle * 0.6;
+    const vd = npc.viewDist + crinkleBonus;
+    const fov = npc.fov + (crinkle > 50 ? 0.2 : 0);
+    const alpha = 0.08 + npc.alert * 0.002;
+    const color = npc.alert > 50 ? `rgba(220, 80, 60, ${alpha})` : `rgba(220, 200, 100, ${alpha})`;
+
+    ctx.beginPath();
+    ctx.moveTo(npc.x, npc.y);
+    ctx.arc(npc.x, npc.y, vd, npc.dir - fov, npc.dir + fov);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  // NPCs
+  for (const npc of npcs) {
+    ctx.beginPath();
+    ctx.arc(npc.x, npc.y, npc.r, 0, Math.PI * 2);
+    ctx.fillStyle = npc.color;
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Eyes (direction)
+    const ex = npc.x + Math.cos(npc.dir) * 5;
+    const ey = npc.y + Math.sin(npc.dir) * 5;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(ex + Math.cos(npc.dir) * 1.5, ey + Math.sin(npc.dir) * 1.5, 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#222';
+    ctx.fill();
+
+    // Alert indicator
+    if (npc.alert > 10) {
+      ctx.font = '12px "Press Start 2P", monospace';
+      ctx.fillStyle = npc.alert > 60 ? '#c44' : '#cc4';
+      ctx.textAlign = 'center';
+      ctx.fillText(npc.alert > 60 ? '!' : '?', npc.x, npc.y - 18);
+    }
+  }
+
+  // Player
+  if (flashTimer > 0 && flashTimer % 6 < 3) {
+    // blink on hit
+  } else {
+    // Body
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+    ctx.fillStyle = '#4488cc';
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Kippah on top
+    ctx.beginPath();
+    ctx.ellipse(player.x, player.y - 6, 8, 4, 0, Math.PI, 0);
+    ctx.fillStyle = '#2a2a5a';
+    ctx.fill();
+
+    // Eyes
+    const pex = player.x + Math.cos(player.dir) * 5;
+    const pey = player.y + Math.sin(player.dir) * 5;
+    ctx.beginPath();
+    ctx.arc(pex, pey, 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(pex + Math.cos(player.dir)*1.5, pey + Math.sin(player.dir)*1.5, 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#222';
+    ctx.fill();
+
+    // Matzah in hand
+    if (player.hasMatzah) {
+      const mx = player.x + Math.cos(player.dir) * 16;
+      const my = player.y + Math.sin(player.dir) * 16;
+      ctx.font = '14px serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🫓', mx, my + 4);
+
+      // Crinkle waves
+      if (crinkle > 20) {
+        const waveR = 12 + crinkle * 0.3;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, waveR, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(200, 180, 100, ${crinkle / 300})`;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  }
+
+  // Particles
+  for (const p of particles) {
+    ctx.globalAlpha = p.life / 40;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+  }
+  ctx.globalAlpha = 1;
+
+  // Level transition overlay
+  if (state === 'levelcomplete') {
+    ctx.fillStyle = `rgba(10, 10, 30, ${Math.min(1, (90 - levelTransitionTimer) / 30)})`;
+    ctx.fillRect(0, 0, W, H);
+    if (levelTransitionTimer < 60) {
+      ctx.font = '18px "Press Start 2P", monospace';
+      ctx.fillStyle = '#c4a35a';
+      ctx.textAlign = 'center';
+      ctx.fillText(`LEVEL ${level}`, W / 2, H / 2 - 10);
+      ctx.font = '16px "VT323", monospace';
+      ctx.fillStyle = '#a99a6a';
+      ctx.fillText(`${1 + level} NPCs • ${2 + level} matzah to stash`, W / 2, H / 2 + 20);
+    }
+  }
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy;
+    p.vx *= 0.95; p.vy *= 0.95;
+    p.life--;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+// ---- GAME LOOP ----
+function gameLoop() {
+  if (state === 'playing') {
+    playerMovement();
+    npcLogic();
+    checkPickups();
+    checkStash();
+    if (flashTimer > 0) flashTimer--;
+  }
+
+  if (state === 'levelcomplete') {
+    levelTransitionTimer--;
+    if (levelTransitionTimer <= 0) {
+      generateLevel(level);
+      state = 'playing';
+      updateHUD();
+    }
+  }
+
+  updateParticles();
+  updateHUD();
+  draw();
+
+  if (state !== 'gameover' && state !== 'win' && state !== 'menu') {
+    requestAnimationFrame(gameLoop);
+  }
+}
+
+// Initial draw
+draw();
+</script>
+
+</body>
+</html>
